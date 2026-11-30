@@ -586,7 +586,7 @@ def _auth_selaa_flag(key, default=False):
 
 
 def _auth_selaa_daily():
-    """flags, config, notifications, changelog and announcements in one daily job (+ weekly version check)."""
+    """flags, config, notifications, changelog, announcements (+ version check) in one weekly job."""
     for fn in (_auth_selaa_fetch_flags, _auth_selaa_fetch_config, _auth_selaa_fetch_notifications,
                _auth_selaa_fetch_changelog, _auth_selaa_fetch_platform_announcements):
         if _auth_backoff_remaining() > 0:
@@ -754,7 +754,7 @@ def register_auth_selaa_jobs():
 
     jobs = [
         ('auth_selaa_heartbeat', _auth_selaa_heartbeat, AUTH_DEFAULT_HEARTBEAT),
-        ('auth_selaa_daily', _auth_selaa_daily, 86400),
+        ('auth_selaa_daily', _auth_selaa_daily, 604800),  # weekly (job id kept)
     ]
     try:
         scheduler.remove_job('auth_selaa_commands')   # replaced by heartbeat pending_commands
