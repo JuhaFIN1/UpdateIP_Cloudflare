@@ -9,6 +9,10 @@ import secrets
 import shutil
 import subprocess
 import threading
+import time
+import random
+import hashlib
+from collections import deque
 from datetime import datetime, timezone
 from functools import wraps
 from zoneinfo import ZoneInfo, available_timezones
@@ -373,27 +377,92 @@ AUTH_SELAA_FI_SLUG = 'updateip'
 AUTH_SELAA_FI_DEFAULT_BASE = 'https://auth.selaa.fi'
 
 
+_AUTH_BACKOFF = {'fails': 0, 'until': 0.0}
+_AUTH_BACKOFF_LOCK = threading.Lock()
+AUTH_BACKOFF_BASE = 300      # s; doubles per consecutive failure
+AUTH_BACKOFF_MAX = 86400     # 24 h
+
+
+def _auth_backoff_remaining():
+    with _AUTH_BACKOFF_LOCK:
+        return max(0.0, _AUTH_BACKOFF['until'] - time.time())
+
+
+def _auth_backoff_note(success):
+    """Exponential backoff (max 24 h, +-20 % jitter) shared by every auth.selaa.fi call."""
+    with _AUTH_BACKOFF_LOCK:
+        if success:
+            _AUTH_BACKOFF['fails'] = 0
+            _AUTH_BACKOFF['until'] = 0.0
+            return
+        _AUTH_BACKOFF['fails'] = min(_AUTH_BACKOFF['fails'] + 1, 20)
+        delay = min(AUTH_BACKOFF_MAX, AUTH_BACKOFF_BASE * (2 ** (_AUTH_BACKOFF['fails'] - 1)))
+        _AUTH_BACKOFF['until'] = time.time() + delay * random.uniform(0.8, 1.2)
+
+
 def _auth_selaa_api(method, path, **kwargs):
     """Shared HTTP helper for auth.selaa.fi platform API calls (X-API-Key auth).
-    Returns (ok, data, status_code). Never raises."""
+    Returns (ok, data, status_code). Never raises. Makes no request while backing off."""
     try:
         api_key = get_setting('AUTH_SELAA_FI_API_KEY', '')
         if not api_key:
             return False, None, None
+        if _auth_backoff_remaining() > 0:
+            return False, None, None
         base_url = get_setting('AUTH_SELAA_FI_BASE_URL', '') or AUTH_SELAA_FI_DEFAULT_BASE
         url = base_url.rstrip('/') + path
         resp = requests.request(method, url, headers={'X-API-Key': api_key}, timeout=10, **kwargs)
+        # 5xx / 403 / 429 = server unhappy or we are blocked: back off. Other 4xx are request errors.
+        _auth_backoff_note(not (resp.status_code >= 500 or resp.status_code in (403, 429)))
         try:
             data = resp.json()
         except ValueError:
             data = None
         return resp.ok, data, resp.status_code
     except Exception as e:
+        _auth_backoff_note(False)
         logger.warning('auth.selaa.fi API call failed (%s): %s', path, e)
         return False, None, None
 
 
 # ─── 6. Heartbeat ────────────────────────────────────────────────────────
+AUTH_DEFAULT_HEARTBEAT = 86400   # 1/day unless the server says otherwise (never shorter)
+AUTH_VERSION_CHECK_SECONDS = 604800  # version/security lookups: 1/week
+
+
+def _auth_stagger():
+    """Permanent per-installation delay 0-6 h (Louhi traffic rule), generated once and stored."""
+    try:
+        v = get_setting('AUTH_SELAA_FI_STAGGER', '')
+        if v == '':
+            v = str(random.randint(0, 21600))
+            set_setting('AUTH_SELAA_FI_STAGGER', v)
+        return int(v)
+    except Exception:
+        return 0
+
+
+def _auth_reschedule_heartbeat(server_seconds, failed=False, stagger=None):
+    """Next heartbeat: the interval the auth server gave (default 1 day, never shorter) plus the
+    installation's permanent stagger; while failing, the backoff."""
+    try:
+        secs = int(server_seconds) if server_seconds else AUTH_DEFAULT_HEARTBEAT
+    except (TypeError, ValueError):
+        secs = AUTH_DEFAULT_HEARTBEAT
+    secs = max(secs, AUTH_DEFAULT_HEARTBEAT)
+    try:
+        secs += int(stagger) if stagger else _auth_stagger()
+    except (TypeError, ValueError):
+        secs += _auth_stagger()
+    if failed:
+        secs = max(secs, int(_auth_backoff_remaining()) + 60)
+    try:
+        scheduler.add_job(id='auth_selaa_heartbeat', func=_auth_selaa_heartbeat, trigger='interval',
+                          seconds=secs, jitter=max(30, secs // 10), replace_existing=True)
+    except Exception as e:
+        logger.warning('auth.selaa.fi heartbeat reschedule skipped: %s', e)
+
+
 def _auth_selaa_heartbeat():
     with app.app_context():
         try:
@@ -423,8 +492,13 @@ def _auth_selaa_heartbeat():
             ok, data, status = _auth_selaa_api('POST', '/api/v1/agent/heartbeat', data=metrics)
             if ok and data:
                 set_setting('AUTH_SELAA_FI_HEARTBEAT_LAST', datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M'))
+                _auth_reschedule_heartbeat(data.get('next_heartbeat_seconds'), stagger=data.get('stagger_seconds'))
+                if data.get('commands_poll_seconds'):
+                    set_setting('AUTH_SELAA_FI_COMMANDS_POLL_SECONDS', str(int(data['commands_poll_seconds'])))
                 if data.get('pending_commands'):
                     _auth_selaa_poll_commands()
+            else:
+                _auth_reschedule_heartbeat(None, failed=True)
         except Exception as e:
             logger.warning('auth.selaa.fi heartbeat skipped: %s', e)
 
@@ -509,6 +583,23 @@ def _auth_selaa_flag(key, default=False):
         return json.loads(get_setting('AUTH_SELAA_FI_FLAGS', '') or '{}').get(key, default)
     except Exception:
         return default
+
+
+def _auth_selaa_daily():
+    """flags, config, notifications, changelog and announcements in one daily job (+ weekly version check)."""
+    for fn in (_auth_selaa_fetch_flags, _auth_selaa_fetch_config, _auth_selaa_fetch_notifications,
+               _auth_selaa_fetch_changelog, _auth_selaa_fetch_platform_announcements):
+        if _auth_backoff_remaining() > 0:
+            return
+        fn()
+    # version/security lookup: at most once a week
+    try:
+        last = float(get_setting('AUTH_SELAA_FI_VERSION_LAST', '') or 0)
+    except ValueError:
+        last = 0
+    if time.time() - last >= AUTH_VERSION_CHECK_SECONDS and _auth_backoff_remaining() <= 0:
+        set_setting('AUTH_SELAA_FI_VERSION_LAST', str(time.time()))
+        _auth_selaa_version_check()
 
 
 def _auth_selaa_cached(setting_key):
@@ -608,14 +699,39 @@ def _auth_selaa_send_telegram(message):
 # Verified against auth-selaa-fi source: POST /api/v1/logs (plural), not
 # /api/v1/log or /api/v1/agent/log. Runs in a background thread so a logging
 # call anywhere in the request path is never slowed down by this.
+_LOG_SENT = deque()          # timestamps of forwarded logs (max 10 per hour)
+_LOG_SEEN = {}               # message hash -> last forwarded time (dedup 1 h)
+_LOG_LOCK = threading.Lock()
+LOG_MAX_PER_HOUR = 10
+
+
+def _log_allowed(message):
+    now = time.time()
+    h = hashlib.sha1(message[:300].encode('utf-8', 'replace')).hexdigest()
+    with _LOG_LOCK:
+        while _LOG_SENT and now - _LOG_SENT[0] > 3600:
+            _LOG_SENT.popleft()
+        for k in [k for k, t in _LOG_SEEN.items() if now - t > 3600]:
+            del _LOG_SEEN[k]
+        if h in _LOG_SEEN or len(_LOG_SENT) >= LOG_MAX_PER_HOUR:
+            return False
+        _LOG_SEEN[h] = now
+        _LOG_SENT.append(now)
+        return True
+
+
 class _AuthSelaaLogHandler(logging.Handler):
     def emit(self, record):
         if record.levelno < logging.ERROR:
+            return
+        if _auth_backoff_remaining() > 0:
             return
         try:
             message = self.format(record)
         except Exception:
             message = record.getMessage()
+        if not _log_allowed(message):
+            return
         context = json.dumps({'logger': record.name, 'module': record.module, 'line': record.lineno})
 
         def _send():
@@ -637,18 +753,17 @@ def register_auth_selaa_jobs():
         logger.addHandler(_AuthSelaaLogHandler())
 
     jobs = [
-        ('auth_selaa_heartbeat', _auth_selaa_heartbeat, 300),
-        ('auth_selaa_commands', _auth_selaa_poll_commands, 300),
-        ('auth_selaa_flags', _auth_selaa_fetch_flags, 3600),
-        ('auth_selaa_config', _auth_selaa_fetch_config, 3600),
-        ('auth_selaa_version_check', _auth_selaa_version_check, 86400),
-        ('auth_selaa_notifications', _auth_selaa_fetch_notifications, 3600),
-        ('auth_selaa_changelog', _auth_selaa_fetch_changelog, 21600),
-        ('auth_selaa_platform_announcements', _auth_selaa_fetch_platform_announcements, 21600),
+        ('auth_selaa_heartbeat', _auth_selaa_heartbeat, AUTH_DEFAULT_HEARTBEAT),
+        ('auth_selaa_daily', _auth_selaa_daily, 86400),
     ]
+    try:
+        scheduler.remove_job('auth_selaa_commands')   # replaced by heartbeat pending_commands
+    except Exception:
+        pass
     for job_id, func, interval in jobs:
         if not scheduler.get_job(job_id):
-            scheduler.add_job(id=job_id, func=func, trigger='interval', seconds=interval, replace_existing=True)
+            scheduler.add_job(id=job_id, func=func, trigger='interval', seconds=interval + _auth_stagger(),
+                              jitter=1800, replace_existing=True)
     logger.info('auth.selaa.fi: registered %d platform jobs', len(jobs))
 
 

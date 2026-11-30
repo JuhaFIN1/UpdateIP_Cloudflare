@@ -13,6 +13,7 @@ The account is linked with the auth.selaa.fi device login (no callback address, 
 import json
 import logging
 import os
+import random
 import socket
 import threading
 import time
@@ -25,7 +26,7 @@ DEFAULT_BASE = 'https://auth.selaa.fi'
 SLUG = 'updateip'
 STATE_PATH = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'license.json')
 GRACE_SECONDS = 30 * 86400      # trust the last successful "licensed" answer for 30 days when offline
-MIN_CHECK_SECONDS = 600         # never ask the server more often than this
+MIN_CHECK_SECONDS = 604800      # background licence check: at most once a week (user actions use force=True)
 TIMEOUT = 8
 
 _lock = threading.Lock()
@@ -108,6 +109,17 @@ def poll(base=None):
     return 'expired'
 
 
+_FAIL = {'n': 0, 'until': 0.0}
+
+
+def _stagger(state):
+    """Permanent per-installation delay 0-6 h so installations never check at the same time."""
+    if 'stagger' not in state:
+        state['stagger'] = random.randint(0, 21600)
+        _save(state)
+    return int(state['stagger'])
+
+
 def check(base=None, force=False):
     """Ask the server about the licence (rate limited, cached). Returns the cached/new status dict."""
     base = base or DEFAULT_BASE
@@ -117,13 +129,23 @@ def check(base=None, force=False):
         last = state.get('last') or {}
         if not token:
             return {'status': 'none'}
-        due = max(MIN_CHECK_SECONDS, min(int(last.get('check_again_after') or 3600), 3600))
+        due = max(MIN_CHECK_SECONDS, int(last.get('check_again_after') or 0)) + _stagger(state)
+        if not force and time.time() < _FAIL['until']:
+            return dict(last, offline=True) if last else {'status': 'unknown'}
         if not force and last and time.time() - last.get('checked_at', 0) < due:
             return last
     try:
         code, data = _post(base, '/api/v1/public/license/check', {'install_token': token})
     except requests.RequestException:
+        _FAIL['n'] = min(_FAIL['n'] + 1, 10)      # exponential backoff + jitter, max 24 h
+        _FAIL['until'] = time.time() + min(86400, 600 * 2 ** (_FAIL['n'] - 1)) * random.uniform(0.8, 1.2)
         return dict(last, offline=True) if last else {'status': 'unknown'}   # offline: is_valid() applies the grace limit
+    if code >= 500 or code in (403, 429):
+        _FAIL['n'] = min(_FAIL['n'] + 1, 10)
+        _FAIL['until'] = time.time() + min(86400, 600 * 2 ** (_FAIL['n'] - 1)) * random.uniform(0.8, 1.2)
+    else:
+        _FAIL['n'] = 0
+        _FAIL['until'] = 0.0
     with _lock:
         state = _load()
         if code == 200:
