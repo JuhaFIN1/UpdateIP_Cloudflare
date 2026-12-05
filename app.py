@@ -239,7 +239,7 @@ def scheduled_unifi_sync():
     """Background job: refresh WAN IPs from UniFi, then check & update DNS."""
     with app.app_context():
         if not _licensed():
-            logger.warning('Scheduled IP check skipped: no valid licence (link your BluexDEV account in the app)')
+            logger.warning('Scheduled IP check skipped: no valid licence (link your LoginFI account in the app)')
             return
         updated = _refresh_unifi_wans()
         if updated:

@@ -1,0 +1,94 @@
+/*
+ * LoginFI-kirjautumisnappi (ent. "Kirjaudu BluexDEV-tilillä"), versio 4 (2026-12-04)
+ * Lähde: https://auth.selaa.fi/brand/bluexdev-login.css  (tiedostonimi säilytetty, jotta sovellusten linkit eivät riko)
+ *
+ * Käyttö:  <a class="bx-login" data-bx-login href="...">Kirjaudu LoginFI:llä</a> + <script src="https://auth.selaa.fi/brand/bx-login.js" defer></script>
+ * Ulkoasu: sininen pyöreäkulmainen nappi, vasemmalla lukko jossa Suomen lipun risti, keskellä LoginFI (FI vaaleansinisenä).
+ *          Ulkoasu on AINA sama kielestä riippumatta; skripti asettaa napin sisällön (LoginFI) ja kielikohtaisen
+ *          aria-labelin. Ilman skriptiä näkyy elementin oma teksti samalla tyylillä.
+ * Koot:    bx-login--sm (32 px) | oletus = md (40 px) | bx-login--lg (48 px) | bx-login--xl (56 px)
+ * Muoto:   bx-login--block (täysi leveys) | bx-login--outline | bx-login--icon (vain lukko)
+ * Teema:   bx-login--dark tai bx-login--auto (seuraa laitteen tummaa tilaa)
+ * ÄLÄ muuta värejä, kulmia, kuvaketta tai tekstiä sovelluksessa: muutokset tehdään vain tähän tiedostoon.
+ */
+.bx-login {
+  --bx-h: 40px;
+  --bx-w: 340px;
+  --bx-pri: #0B57D0;
+  --bx-pri-2: #1F7BFF;
+  --bx-pri-hover: #0A4CB8;
+  --bx-edge: #7DB4FF;
+  --bx-glow: rgba(31, 123, 255, .45);
+  --bx-text: #FFFFFF;
+  --bx-fi: #5CE9FF;
+  --bx-ring: #8FB2FF;
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bx-w);
+  max-width: 100%;
+  min-height: var(--bx-h);
+  padding: 2px calc(var(--bx-h) * .6) 2px calc(var(--bx-h) * 1.25);
+  border: 1px solid var(--bx-edge);
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--bx-pri-2) 0%, var(--bx-pri) 100%);
+  box-shadow: 0 0 calc(var(--bx-h) * .4) var(--bx-glow), inset 0 1px 0 rgba(255, 255, 255, .35);
+  color: var(--bx-text);
+  font: 800 calc(var(--bx-h) * .42) / 1.1 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -.01em;
+  text-align: center;
+  text-decoration: none;
+  text-shadow: 0 1px 2px rgba(0, 20, 80, .35);
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Lukko ja Suomen lipun risti vasemmalla (SVG, skaalautuu) */
+.bx-login::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--bx-h) * .3);
+  top: 50%;
+  width: calc(var(--bx-h) * .72);
+  height: calc(var(--bx-h) * .72);
+  transform: translateY(-50%);
+  background: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2048%2048%22%3E%3Cpath%20d=%22M14%2021V15a10%2010%200%200%201%2020%200v6%22%20fill=%22none%22%20stroke=%22%23FFFFFF%22%20stroke-width=%224.6%22%20stroke-linecap=%22round%22/%3E%3Crect%20x=%227%22%20y=%2219%22%20width=%2234%22%20height=%2225%22%20rx=%226.5%22%20fill=%22%23FFFFFF%22/%3E%3Crect%20x=%227%22%20y=%2228%22%20width=%2234%22%20height=%226%22%20fill=%22%230B57D0%22/%3E%3Crect%20x=%2215%22%20y=%2219%22%20width=%226.4%22%20height=%2225%22%20fill=%22%230B57D0%22/%3E%3Ccircle%20cx=%2224.2%22%20cy=%2230.2%22%20r=%223.5%22%20fill=%22%2306255F%22/%3E%3Cpath%20d=%22M22.3%2031.5h3.8l1.4%207h-6.6z%22%20fill=%22%2306255F%22/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.bx-login::after { content: none; }
+.bx-login:hover { filter: brightness(1.08); color: var(--bx-text); text-decoration: none; }
+.bx-login:active { background: var(--bx-pri-hover); color: var(--bx-text); text-decoration: none; }
+.bx-login:focus-visible { outline: 3px solid var(--bx-ring); outline-offset: 2px; }
+.bx-login:visited { color: var(--bx-text); }
+.bx-login:disabled, .bx-login[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+/* Sanamerkki: skripti asettaa <span class="bx-login__t">Login<b>FI</b></span> */
+.bx-login__t { font-size: 1.2em; font-weight: 800; letter-spacing: -.015em; }
+.bx-login__t b { color: var(--bx-fi); font-weight: 800; }
+/* Koot */
+.bx-login--sm { --bx-h: 32px; --bx-w: 310px; }
+.bx-login--lg { --bx-h: 48px; --bx-w: 370px; }
+.bx-login--xl { --bx-h: 56px; --bx-w: 400px; }
+/* Täysi leveys */
+.bx-login--block { display: flex; width: 100%; --bx-w: 100%; }
+/* Vain kuvake */
+.bx-login--icon { padding: 0; width: var(--bx-h); font-size: 0; }
+.bx-login--icon::before { left: 50%; transform: translate(-50%, -50%); }
+.bx-login--icon .bx-login__t { display: none; }
+/* Ääriviiva */
+.bx-login--outline { background: #FFFFFF; color: var(--bx-pri); border: 2px solid var(--bx-pri); box-shadow: none; text-shadow: none; }
+.bx-login--outline .bx-login__t b { color: #0894B8; }
+.bx-login--outline::before { box-sizing: border-box; padding: calc(var(--bx-h) * .09); border-radius: 50%; background-color: var(--bx-pri); background-origin: content-box; }
+.bx-login--outline:hover { background: #EAF1FE; color: var(--bx-pri-hover); filter: none; }
+.bx-login--outline:visited { color: var(--bx-pri); }
+/* Teemat */
+.bx-login--dark { --bx-glow: rgba(92, 233, 255, .35); --bx-edge: #8FC4FF; }
+.bx-login--dark.bx-login--outline { background: transparent; color: #E8EEFA; border-color: #8FB2FF; }
+.bx-login--dark.bx-login--outline:hover { background: rgba(143, 178, 255, .15); }
+@media (prefers-color-scheme: dark) {
+  .bx-login--auto { --bx-glow: rgba(92, 233, 255, .35); --bx-edge: #8FC4FF; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bx-login { transition: filter .15s ease, background-color .15s ease; }
+}

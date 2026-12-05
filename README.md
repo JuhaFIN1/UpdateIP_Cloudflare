@@ -13,7 +13,7 @@
 
 **UpdateIP** is a self-hosted web app that watches your public IP address and updates your **Cloudflare DNS** records automatically when it changes. It supports **multi-WAN** setups, detects WANs from a **UniFi** gateway, manages **Nginx Proxy Manager** hosts, and installs on **Proxmox** with a single command.
 
-> **Licence notice:** a free BluexDEV account ([auth.selaa.fi](https://auth.selaa.fi)) and a licence key are required, and **the app does not work without a valid licence**. The licence is **free for now, but it may become paid at any time, without prior notice.** See [LICENSE](LICENSE).
+> **Licence notice:** a free LoginFI account ([auth.selaa.fi](https://auth.selaa.fi)) and a licence key are required, and **the app does not work without a valid licence**. The licence is **free for now, but it may become paid at any time, without prior notice.** See [LICENSE](LICENSE).
 
 ## How it works
 
@@ -35,7 +35,7 @@ A DNS record assigned to a specific WAN is never updated with another WAN's IP: 
 |---|---|
 | Proxmox VE host | The installer creates a Debian 13 LXC container (1 core, 512 MB RAM, 4 GB disk by default) |
 | Internet access | From the Proxmox host and the container |
-| BluexDEV account | Free, at [auth.selaa.fi](https://auth.selaa.fi). A licence key is created for you when you link the account |
+| LoginFI account | Free, at [auth.selaa.fi](https://auth.selaa.fi). A licence key is created for you when you link the account |
 | Cloudflare API token | [Zone:DNS:Edit + Zone:Zone:Read](https://dash.cloudflare.com/profile/api-tokens) |
 | *Optional* | A UniFi gateway (UDM, UDM-Pro, UDM-SE, UCG) and a Nginx Proxy Manager instance |
 
@@ -52,7 +52,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/JuhaFIN1/UpdateIP_Cloudf
 4. When it finishes, open the address it prints (`http://<container-ip>` or `http://updateip.local`).
 5. Sign in with **`admin` / `admin`**. The app asks you to choose your own password straight away (at least 8 characters); nothing else works until you have.
 
-6. The app opens the **Licence** page. Click **Link BluexDEV account**, open the link, sign in and approve the code. The app unlocks when the licence is valid.
+6. The app opens the **Licence** page. Click **Link LoginFI account**, open the link, sign in and approve the code. The app unlocks when the licence is valid.
 7. Add your Cloudflare account (see [Usage](#usage)).
 
 The installer creates a clean container with no data in it, installs the app to `/opt/updateip`, and logs to `/var/log/updateip-install.log` inside the container. It never creates a second container when one named `updateip` already exists.
