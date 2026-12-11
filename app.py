@@ -1311,11 +1311,11 @@ def settings():
 
         elif action == 'auth_selaa_fi':
             api_key = request.form.get('auth_selaa_api_key', '').strip()
-            api_secret = request.form.get('auth_selaa_api_secret', '').strip()
             base_url = request.form.get('auth_selaa_base_url', '').strip()
             db.close()
             set_setting('AUTH_SELAA_FI_API_KEY', api_key)
-            set_setting('AUTH_SELAA_FI_API_SECRET', api_secret)
+            # API Secret is not used anywhere; clear any value left by older versions.
+            set_setting('AUTH_SELAA_FI_API_SECRET', '')
             set_setting('AUTH_SELAA_FI_BASE_URL', base_url)
             flash('BluexDEV (auth.selaa.fi) credentials saved', 'success')
             return redirect(url_for('settings'))
@@ -1338,7 +1338,6 @@ def settings():
     timezones = sorted(available_timezones())
     return render_template('settings.html', settings=s, wans=wans, timezones=timezones,
                            auth_selaa_api_key=get_setting('AUTH_SELAA_FI_API_KEY', ''),
-                           auth_selaa_api_secret=get_setting('AUTH_SELAA_FI_API_SECRET', ''),
                            auth_selaa_base_url=get_setting('AUTH_SELAA_FI_BASE_URL', ''),
                            auth_selaa_heartbeat_last=get_setting('AUTH_SELAA_FI_HEARTBEAT_LAST', ''),
                            telegram_bot_token=get_setting('TELEGRAM_BOT_TOKEN', ''),
