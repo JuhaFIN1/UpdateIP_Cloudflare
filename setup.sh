@@ -4,14 +4,22 @@ set -e
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="$APP_DIR/venv"
 SERVICE_FILE="/etc/systemd/system/updateip.service"
-NGINX_CONF="/etc/nginx/sites-available/updateip"
+NGINX_CONF="/etc/nginx/conf.d/updateip.conf"
 
 echo "=== UpdateIP Setup ==="
 
 # 0. Install system dependencies
 echo "[0/5] Installing system dependencies..."
 apt-get update -qq
-apt-get install -y -qq avahi-daemon nginx python3 python3-venv python3-pip >/dev/null 2>&1
+apt-get install -y -qq avahi-daemon python3 python3-venv python3-pip ca-certificates curl >/dev/null 2>&1
+# Nginx from the official nginx.org stable repository (Debian/Ubuntu; supported upstream version).
+. /etc/os-release
+NGINX_DIST=debian; [ "$ID" = ubuntu ] && NGINX_DIST=ubuntu
+curl -fsSL https://nginx.org/keys/nginx_signing.key -o /usr/share/keyrings/nginx-archive-keyring.asc
+echo "deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.asc] https://nginx.org/packages/$NGINX_DIST $VERSION_CODENAME nginx" > /etc/apt/sources.list.d/nginx.list
+printf 'Package: *\nPin: origin nginx.org\nPin: release o=nginx\nPin-Priority: 900\n' > /etc/apt/preferences.d/99nginx
+apt-get update -qq
+apt-get install -y -qq -o Dpkg::Options::=--force-confold nginx >/dev/null 2>&1
 systemctl enable avahi-daemon >/dev/null 2>&1
 
 # 1. Create virtual environment
@@ -56,6 +64,7 @@ systemctl restart updateip.service
 # 5. Configure Nginx reverse proxy (port 80 -> 5000)
 echo "[5/5] Configuring Nginx reverse proxy..."
 cat > "$NGINX_CONF" << 'EOF'
+server_tokens off;
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
@@ -73,8 +82,7 @@ server {
 EOF
 
 # Enable site, remove default if exists
-rm -f /etc/nginx/sites-enabled/default
-ln -sf "$NGINX_CONF" /etc/nginx/sites-enabled/updateip
+rm -f /etc/nginx/conf.d/default.conf /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/updateip
 nginx -t
 systemctl enable nginx
 systemctl restart nginx

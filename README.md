@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.24-4f8cff">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.25-4f8cff">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.10+-blue?logo=python&logoColor=white">
   <img alt="Flask" src="https://img.shields.io/badge/Flask-3.x-green?logo=flask&logoColor=white">
   <img alt="Debian" src="https://img.shields.io/badge/Debian-13-a80030?logo=debian&logoColor=white">
@@ -160,7 +160,7 @@ systemctl restart updateip       # restart
 journalctl -u updateip -f        # live logs
 ```
 
-Files: `/opt/updateip` (app and database), `/etc/systemd/system/updateip.service`, `/etc/nginx/sites-available/updateip`.
+Files: `/opt/updateip` (app and database), `/etc/systemd/system/updateip.service`, `/etc/nginx/conf.d/updateip.conf` (Nginx from the official nginx.org stable repository).
 
 ## Project layout
 

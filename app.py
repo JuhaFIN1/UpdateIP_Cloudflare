@@ -153,6 +153,19 @@ def licence_gate():
     return redirect(url_for('licence_page'))
 
 
+@app.after_request
+def security_headers(resp):
+    h = resp.headers
+    h.setdefault('X-Content-Type-Options', 'nosniff')
+    h.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    h.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    h.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()')
+    # HSTS only when the visitor really uses HTTPS (e.g. behind Nginx Proxy Manager); plain-HTTP LAN use stays as is.
+    if request.is_secure or request.headers.get('X-Forwarded-Proto', '').split(',')[0].strip() == 'https':
+        h.setdefault('Strict-Transport-Security', 'max-age=31536000')
+    return resp
+
+
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):

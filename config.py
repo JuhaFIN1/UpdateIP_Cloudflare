@@ -4,7 +4,7 @@
 import os
 import secrets
 
-APP_VERSION = '1.24'
+APP_VERSION = '1.25'
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 

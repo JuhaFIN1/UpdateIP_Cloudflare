@@ -98,7 +98,14 @@ set -Eeuxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 REPO_URL="$1"; BRANCH="$2"; APP=/opt/updateip
 apt-get update -qq
-apt-get install -y -qq -o Dpkg::Options::=--force-confold git python3 python3-venv python3-pip nginx avahi-daemon ca-certificates curl </dev/null
+apt-get install -y -qq -o Dpkg::Options::=--force-confold git python3 python3-venv python3-pip avahi-daemon ca-certificates curl </dev/null
+# Nginx from the official nginx.org stable repository (supported upstream version; Debian's 1.26 is end of life upstream).
+curl -fsSL https://nginx.org/keys/nginx_signing.key -o /usr/share/keyrings/nginx-archive-keyring.asc
+. /etc/os-release
+echo "deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.asc] https://nginx.org/packages/debian $VERSION_CODENAME nginx" > /etc/apt/sources.list.d/nginx.list
+printf 'Package: *\nPin: origin nginx.org\nPin: release o=nginx\nPin-Priority: 900\n' > /etc/apt/preferences.d/99nginx
+apt-get update -qq
+apt-get install -y -qq -o Dpkg::Options::=--force-confold nginx </dev/null
 systemctl enable --now avahi-daemon
 
 git clone --branch "$BRANCH" "$REPO_URL" "$APP"
@@ -131,7 +138,8 @@ Environment=PYTHONUNBUFFERED=1
 WantedBy=multi-user.target
 CFG
 
-cat > /etc/nginx/sites-available/updateip <<'CFG'
+cat > /etc/nginx/conf.d/updateip.conf <<'CFG'
+server_tokens off;
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
@@ -146,8 +154,7 @@ server {
     }
 }
 CFG
-rm -f /etc/nginx/sites-enabled/default
-ln -sf /etc/nginx/sites-available/updateip /etc/nginx/sites-enabled/updateip
+rm -f /etc/nginx/conf.d/default.conf
 nginx -t
 systemctl daemon-reload
 systemctl enable --now updateip nginx
